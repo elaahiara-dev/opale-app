@@ -3,26 +3,32 @@
 Tout se fait depuis l'iPad ou l'iPhone (Safari), sans Mac. Les mots de passe et clés se mettent uniquement dans les
 réglages des services (Apple, Codemagic), jamais dans le code ni dans une conversation.
 
-## 1. Apple Developer : l'identifiant de l'appli (une seule fois)
+## 1. Apple Developer : l'identifiant et le profil de l'appli (une seule fois)
 
-1. [developer.apple.com/account](https://developer.apple.com/account) › **Certificates, Identifiers & Profiles** › **Identifiers** › **+**.
-2. **App IDs** › **Continue** › **App** › **Continue**.
-3. Description : `Opale`. Bundle ID : **Explicit**, `com.elaahiara.opale`. Aucune option à cocher › **Continue** › **Register**.
+Sur [developer.apple.com/account](https://developer.apple.com/account), rubrique **Certificates, Identifiers & Profiles** :
+
+1. **Identifiers** › **+** › **App IDs** › **Continue** › **App** › **Continue**. Description : `Opale`.
+   Bundle ID : **Explicit**, `com.elaahiara.opale`. Aucune option à cocher › **Continue** › **Register**.
+2. **Profiles** › **+** › dans « Distribution », **App Store Connect** › **Continue** › App ID `com.elaahiara.opale`
+   › **Continue** › ton certificat de distribution (le même que pour Petit Nid) › **Continue** › nom
+   `Opale App Store` › **Generate**.
 
 ## 2. App Store Connect : la fiche de l'appli (une seule fois)
 
 1. [appstoreconnect.apple.com](https://appstoreconnect.apple.com) › **Apps** › **+** › **Nouvelle app**.
 2. Plateforme **iOS**, nom **Opale** (si le nom est déjà pris : « Opale – Bot Discord »), langue principale
-   **Français**, identifiant de lot `com.elaahiara.opale`, SKU `opale-ios`, accès complet.
+   **Français**, identifiant de lot `com.elaahiara.opale`, SKU `opale-ios`, accès complet › **Créer**.
 
 ## 3. Codemagic : compiler et envoyer
 
-1. Codemagic › **Add application** › GitHub › dépôt **elaahiara-dev/opale-app** › type **codemagic.yaml**.
-2. La clé App Store Connect « codemagic » (celle de Petit Nid) sert aussi pour Opale : rien à refaire.
-3. Signature : Codemagic › **Team settings** › **Code signing identities** › **iOS provisioning profiles** ›
-   récupérer (ou créer) un profil **App Store** pour `com.elaahiara.opale`, avec le même certificat de distribution
-   que Petit Nid.
-4. **Start new build** › branche `main` › workflow **Opale - App Store**. Compter environ 15 minutes.
+1. Si le dépôt n'apparaît pas dans Codemagic : GitHub › **Settings** › **Applications** › Codemagic › **Configure**
+   › « Repository access » › ajouter **opale-app** › **Save**.
+2. Codemagic › **Add application** › GitHub › dépôt **elaahiara-dev/opale-app** › type **codemagic.yaml**.
+3. Codemagic › **Team settings** › **Code signing identities** › **iOS provisioning profiles** › **Fetch profiles** ›
+   choisir `Opale App Store`. Le certificat est déjà là grâce à Petit Nid, et la clé App Store Connect « codemagic »
+   sert aussi pour Opale.
+4. **Start new build** › branche `appli-ios-v1` pour un premier essai avant la fusion (ensuite `main`) › workflow
+   **Opale - App Store** › **Start new build**. Compter environ 15 minutes.
 5. Si le build échoue : copier le bloc « ERREURS XCODE » du journal et l'envoyer à Claude.
 
 À chaque nouvelle version : augmenter `APP_VERSION` dans `codemagic.yaml` (1.0.1, 1.1.0…). Le numéro de build
