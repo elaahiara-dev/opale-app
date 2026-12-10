@@ -1,5 +1,11 @@
 # Journal des versions
 
+## 1.0.0 — correctif du premier essai TestFlight
+
+- Au lancement, une fenêtre « {"type":"CapacitorCookies.isEnabled"} » s'ouvrait : c'était un message interne de
+  Capacitor (il passe par prompt()) intercepté par les boîtes de dialogue en français. Ces messages repartent
+  maintenant directement vers Capacitor, sans rien afficher.
+
 ## 1.0.0 — première version (décembre 2026)
 
 - Le dashboard d'opale-bot.com (Opale 1.3.1) complet dans l'appli : tous les modules, la modération, les tickets,

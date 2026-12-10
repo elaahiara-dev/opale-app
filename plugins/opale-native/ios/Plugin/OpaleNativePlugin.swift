@@ -428,6 +428,15 @@ final class OpaleDialogs: NSObject, WKUIDelegate {
         return top
     }
 
+    /// Message interne de Capacitor : un objet JSON avec un champ « type ».
+    private static func isBridgeMessage(_ text: String) -> Bool {
+        guard text.hasPrefix("{"), let data = text.data(using: .utf8),
+              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return false
+        }
+        return object["type"] is String
+    }
+
     private static func isDestructive(_ message: String) -> Bool {
         let text = message.lowercased()
         return ["supprimer", "effacer", "retirer", "annuler ce", "à zéro", "quitter", "écraser"].contains { text.contains($0) }
@@ -457,6 +466,18 @@ final class OpaleDialogs: NSObject, WKUIDelegate {
     }
 
     func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String, defaultText: String?, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (String?) -> Void) {
+        // Capacitor se sert de prompt() pour parler à iOS sans rien afficher, avec un message JSON
+        // (par exemple {"type":"CapacitorCookies.isEnabled"}) : ces messages repartent tels quels vers Capacitor.
+        if OpaleDialogs.isBridgeMessage(prompt) {
+            if let original = original {
+                let handled: Void? = original.webView?(webView, runJavaScriptTextInputPanelWithPrompt: prompt, defaultText: defaultText, initiatedByFrame: frame, completionHandler: completionHandler)
+                if handled != nil {
+                    return
+                }
+            }
+            completionHandler(nil)
+            return
+        }
         guard let top = top() else {
             completionHandler(nil)
             return
