@@ -1,5 +1,14 @@
 # Journal des versions
 
+## 1.0.0 — connexion Discord par la fenêtre sécurisée d'iOS
+
+- La connexion avec Discord s'ouvre maintenant dans la fenêtre de connexion sécurisée d'iOS (comme Safari) au lieu
+  d'une fenêtre de l'appli : les clés d'accès (passkeys) et l'authentification multi-facteurs de Discord y fonctionnent,
+  et la session Discord de Safari est reprise.
+- Le serveur rend la session par un code à usage unique (opale://connexion?code=…), que l'appli échange avec son secret
+  (PKCE, POST /auth/app). Il faut la version du serveur qui contient cette route (opale-bot, pull request
+  « Connexion depuis l'appli iPhone/iPad par la fenêtre sécurisée d'iOS »), redéployée sur Hostinger.
+
 ## 1.0.0 — correctif du premier essai TestFlight
 
 - Au lancement, une fenêtre « {"type":"CapacitorCookies.isEnabled"} » s'ouvrait : c'était un message interne de

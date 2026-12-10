@@ -19,7 +19,7 @@ Le site n'est pas modifié : l'appli parle au même serveur, avec les mêmes rè
 | --- | --- |
 | `dashboard/` | Copie **identique** du dashboard du site (dossier `public/` du dépôt `opale-bot`). Ne pas modifier à la main : utiliser `scripts/sync-dashboard.sh`. `VERSION.json` indique la version recopiée. |
 | `src/app/` | Ce qui est propre à l'appli : `bridge.js` (réseau, connexion, liens, partage, copie), `shell.js` (onglets, Modules, Réglages, écran d'accueil), `app.css`, `config.js`. |
-| `plugins/opale-native/` | Plugin natif Swift : requêtes vers opale-bot.com avec le réseau d'iOS (cookie de session gardé sur l'appareil), fenêtre de connexion Discord, boîtes de dialogue en français. |
+| `plugins/opale-native/` | Plugin natif Swift : requêtes vers opale-bot.com avec le réseau d'iOS (cookie de session gardé sur l'appareil), connexion Discord dans la fenêtre sécurisée d'iOS (code à usage unique + PKCE, route /auth/app du serveur), boîtes de dialogue en français. |
 | `scripts/` | `build-web.sh` assemble `www/` (dashboard + appli) ; `ios-*.sh` règlent le projet iOS ; `sync-dashboard.sh` met à jour la copie du dashboard. |
 | `codemagic.yaml` | Compilation et envoi sur App Store Connect depuis Codemagic (pas besoin de Mac). |
 | `tests/` | Vérifications automatiques (voir plus bas). |

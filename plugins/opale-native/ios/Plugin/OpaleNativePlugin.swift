@@ -1,4 +1,6 @@
+import AuthenticationServices
 import Capacitor
+import CryptoKit
 import Foundation
 import UIKit
 import WebKit
@@ -7,12 +9,13 @@ import WebKit
 /// - request : requêtes vers le serveur d'Opale avec le réseau d'iOS. Les cookies (session « opale ») sont gardés
 ///   dans HTTPCookieStorage.shared, envoyés et renouvelés automatiquement. Le corps de la réponse revient en base64,
 ///   tel que le serveur l'a envoyé.
-/// - signIn : ouvre la page de connexion d'Opale (/auth/login) dans une fenêtre de l'appli. Quand Discord renvoie
-///   vers /auth/callback, le serveur pose le cookie « opale » : il est recopié pour les requêtes de l'appli.
+/// - signIn : ouvre la page de connexion d'Opale (/auth/login?app=ios) dans la fenêtre de connexion sécurisée d'iOS.
+///   Le serveur renvoie un code à usage unique (opale://connexion?code=…), échangé contre le cookie « opale » avec le
+///   secret de l'appli (PKCE, POST /auth/app).
 /// - signOut, hasSession : effacer ou vérifier la session enregistrée sur l'appareil.
 /// Les boîtes de dialogue du dashboard (alert, confirm, prompt) s'affichent en français.
 @objc(OpaleNativePlugin)
-public class OpaleNativePlugin: CAPPlugin, CAPBridgedPlugin {
+public class OpaleNativePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticationPresentationContextProviding {
     public let identifier = "OpaleNativePlugin"
     public let jsName = "OpaleNative"
     public let pluginMethods: [CAPPluginMethod] = [
@@ -25,7 +28,7 @@ public class OpaleNativePlugin: CAPPlugin, CAPBridgedPlugin {
     static let sessionCookie = "opale"
     /// Le plugin ne parle qu'au serveur d'Opale.
     static let servers: Set<String> = ["opale-bot.com", "www.opale-bot.com"]
-    private var flow: OpaleLoginFlow?
+    private var auth: ASWebAuthenticationSession?
     private var dialogs: OpaleDialogs?
     private lazy var session: URLSession = {
         let config = URLSessionConfiguration.default
@@ -94,32 +97,94 @@ public class OpaleNativePlugin: CAPPlugin, CAPBridgedPlugin {
     // MARK: - Session
 
     @objc func signIn(_ call: CAPPluginCall) {
-        guard let raw = call.getString("url"), let url = URL(string: raw), url.scheme == "https",
-              let host = url.host?.lowercased(), OpaleNativePlugin.servers.contains(host), url.path.hasPrefix("/auth/login") else {
+        guard let raw = call.getString("url"), let start = URL(string: raw), start.scheme == "https",
+              let host = start.host?.lowercased(), OpaleNativePlugin.servers.contains(host), start.path.hasPrefix("/auth/login"),
+              var parts = URLComponents(url: start, resolvingAgainstBaseURL: false) else {
+            call.reject("Adresse de connexion invalide.", "INVALID_URL")
+            return
+        }
+        // Secret de l'appli (PKCE) : le serveur ne rend la session qu'à celle qui connaît le secret de ce défi.
+        let verifier = SymmetricKey(size: .bits256).withUnsafeBytes { Data($0) }.base64URL
+        let challenge = Data(SHA256.hash(data: Data(verifier.utf8))).base64URL
+        parts.queryItems = (parts.queryItems ?? []).filter { $0.name != "app" && $0.name != "defi" }
+            + [URLQueryItem(name: "app", value: "ios"), URLQueryItem(name: "defi", value: challenge)]
+        guard let url = parts.url else {
             call.reject("Adresse de connexion invalide.", "INVALID_URL")
             return
         }
         DispatchQueue.main.async {
-            if self.flow != nil {
+            if self.auth != nil {
                 call.reject("Une connexion est déjà en cours.", "BUSY")
                 return
             }
-            guard let presenter = self.bridge?.viewController else {
-                call.reject("Fenêtre indisponible.", "NO_WINDOW")
-                return
-            }
-            let flow = OpaleLoginFlow(start: url, host: host) { [weak self] result in
-                self?.flow = nil
-                switch result {
-                case .success(let redirect):
-                    call.resolve(["redirect": redirect])
-                case .failure(let failure):
-                    call.reject(failure.message, failure.code)
+            // La page de connexion d'Opale s'ouvre dans la fenêtre sécurisée d'iOS (comme Safari) : les clés d'accès
+            // et l'authentification multi-facteurs de Discord y fonctionnent, et la session Discord de Safari est reprise.
+            let auth = ASWebAuthenticationSession(url: url, callbackURLScheme: "opale") { [weak self] callback, error in
+                DispatchQueue.main.async {
+                    guard let self = self else { return }
+                    self.auth = nil
+                    if let error = error {
+                        if (error as? ASWebAuthenticationSessionError)?.code == .canceledLogin {
+                            call.reject("Connexion annulée.", "CANCELED")
+                        } else {
+                            call.reject("La page de connexion n'a pas pu s'ouvrir. Réessaie.", "LOGIN_FAILED")
+                        }
+                        return
+                    }
+                    let items = callback.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false)?.queryItems } ?? []
+                    if items.contains(where: { $0.name == "erreur" }) {
+                        call.reject("Connexion annulée.", "CANCELED")
+                        return
+                    }
+                    guard let code = items.first(where: { $0.name == "code" })?.value, !code.isEmpty else {
+                        call.reject("La connexion avec Discord n'a pas abouti. Réessaie.", "LOGIN_FAILED")
+                        return
+                    }
+                    self.exchange(code: code, verifier: verifier, host: host, call: call)
                 }
             }
-            self.flow = flow
-            flow.present(from: presenter)
+            auth.presentationContextProvider = self
+            auth.prefersEphemeralWebBrowserSession = false
+            self.auth = auth
+            if !auth.start() {
+                self.auth = nil
+                call.reject("La page de connexion n'a pas pu s'ouvrir. Réessaie.", "LOGIN_FAILED")
+            }
         }
+    }
+
+    /// Échange le code à usage unique contre la session : le serveur pose le cookie « opale » dans HTTPCookieStorage.shared.
+    private func exchange(code: String, verifier: String, host: String, call: CAPPluginCall) {
+        guard let url = URL(string: "https://\(host)/auth/app") else {
+            call.reject("Adresse de connexion invalide.", "INVALID_URL")
+            return
+        }
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.timeoutInterval = 30
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = try? JSONSerialization.data(withJSONObject: ["code": code, "verifier": verifier])
+        session.dataTask(with: req) { data, response, error in
+            if error != nil {
+                call.reject("Pas de connexion internet. Vérifie ton réseau puis réessaie.", "NETWORK")
+                return
+            }
+            let object = data.flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any]
+            guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
+                call.reject((object?["error"] as? String) ?? "La connexion n'a pas pu être enregistrée. Réessaie.", "LOGIN_FAILED")
+                return
+            }
+            let redirect = (object?["redirect"] as? String) ?? "/"
+            call.resolve(["redirect": redirect.hasPrefix("/") ? redirect : "/"])
+        }.resume()
+    }
+
+    public func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+        if let window = bridge?.viewController?.view.window {
+            return window
+        }
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        return scenes.flatMap { $0.windows }.first { $0.isKeyWindow } ?? ASPresentationAnchor()
     }
 
     @objc func signOut(_ call: CAPPluginCall) {
@@ -148,248 +213,7 @@ public class OpaleNativePlugin: CAPPlugin, CAPBridgedPlugin {
         call.resolve(["value": found])
     }
 
-    /// Remplace la session de l'appli par celle reçue dans la fenêtre de connexion.
-    static func keepSession(_ cookie: HTTPCookie) {
-        let jar = HTTPCookieStorage.shared
-        for old in jar.cookies ?? [] where old.name == sessionCookie {
-            jar.deleteCookie(old)
-        }
-        jar.setCookie(cookie)
-    }
-
     static let accent = UIColor(red: 63 / 255, green: 107 / 255, blue: 87 / 255, alpha: 1)
-}
-
-// MARK: - Fenêtre de connexion avec Discord
-
-final class OpaleLoginFlow: NSObject, WKNavigationDelegate, WKUIDelegate, UIAdaptivePresentationControllerDelegate {
-    struct Failure: Error {
-        let message: String
-        let code: String
-    }
-
-    private let start: URL
-    private let host: String
-    private let completion: (Result<String, Failure>) -> Void
-    private let webView: WKWebView
-    private let page = UIViewController()
-    private let progress = UIProgressView(progressViewStyle: .bar)
-    private var navigation: UINavigationController?
-    private var progressWatch: NSKeyValueObservation?
-    private var sawCallback = false
-    private var errorPage = false
-    private var finished = false
-
-    init(start: URL, host: String, completion: @escaping (Result<String, Failure>) -> Void) {
-        self.start = start
-        self.host = host.lowercased()
-        self.completion = completion
-        let config = WKWebViewConfiguration()
-        config.websiteDataStore = WKWebsiteDataStore.default()
-        let version = UIDevice.current.systemVersion.split(separator: ".").prefix(2).joined(separator: ".")
-        config.applicationNameForUserAgent = "Version/\(version) Mobile/15E148 Safari/604.1"
-        webView = WKWebView(frame: .zero, configuration: config)
-        super.init()
-        webView.navigationDelegate = self
-        webView.uiDelegate = self
-    }
-
-    func present(from presenter: UIViewController) {
-        page.title = "Connexion avec Discord"
-        page.view.backgroundColor = .systemBackground
-        webView.frame = page.view.bounds
-        webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        page.view.addSubview(webView)
-        progress.translatesAutoresizingMaskIntoConstraints = false
-        progress.progressTintColor = OpaleNativePlugin.accent
-        page.view.addSubview(progress)
-        NSLayoutConstraint.activate([
-            progress.leadingAnchor.constraint(equalTo: page.view.leadingAnchor),
-            progress.trailingAnchor.constraint(equalTo: page.view.trailingAnchor),
-            progress.topAnchor.constraint(equalTo: page.view.safeAreaLayoutGuide.topAnchor)
-        ])
-        page.navigationItem.leftBarButtonItem = UIBarButtonItem(title: "Annuler", style: .plain, target: self, action: #selector(cancelTapped))
-        progressWatch = webView.observe(\.estimatedProgress, options: [.new]) { [weak self] view, _ in
-            DispatchQueue.main.async {
-                guard let self = self else { return }
-                self.progress.setProgress(Float(view.estimatedProgress), animated: true)
-                self.progress.isHidden = view.estimatedProgress >= 1
-            }
-        }
-        let nav = UINavigationController(rootViewController: page)
-        nav.navigationBar.tintColor = OpaleNativePlugin.accent
-        nav.presentationController?.delegate = self
-        navigation = nav
-        var top = presenter
-        while let next = top.presentedViewController {
-            top = next
-        }
-        top.present(nav, animated: true)
-        // Une ancienne session restée dans cette fenêtre ne doit pas être reprise par erreur.
-        let store = webView.configuration.websiteDataStore.httpCookieStore
-        store.getAllCookies { [weak self] cookies in
-            let group = DispatchGroup()
-            for cookie in cookies where cookie.name == OpaleNativePlugin.sessionCookie {
-                group.enter()
-                store.delete(cookie) { group.leave() }
-            }
-            group.notify(queue: .main) {
-                guard let self = self, !self.finished else { return }
-                self.webView.load(URLRequest(url: self.start))
-            }
-        }
-    }
-
-    @objc private func cancelTapped() {
-        finish(.failure(Failure(message: "Connexion annulée.", code: "CANCELED")))
-    }
-
-    func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
-        finish(.failure(Failure(message: "Connexion annulée.", code: "CANCELED")))
-    }
-
-    private func isOurs(_ url: URL) -> Bool {
-        return url.host?.lowercased() == host
-    }
-
-    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-        guard let url = navigationAction.request.url, !finished else {
-            decisionHandler(finished ? .cancel : .allow)
-            return
-        }
-        let scheme = (url.scheme ?? "").lowercased()
-        if scheme != "https" && scheme != "http" && scheme != "about" && scheme != "blob" && scheme != "data" {
-            if scheme == "mailto" || scheme == "tel" {
-                UIApplication.shared.open(url)
-            }
-            decisionHandler(.cancel)
-            return
-        }
-        if isOurs(url) && url.path == "/auth/callback" {
-            let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
-            if let problem = items.first(where: { $0.name == "error" })?.value {
-                decisionHandler(.cancel)
-                if problem == "access_denied" {
-                    finish(.failure(Failure(message: "Connexion annulée.", code: "CANCELED")))
-                } else {
-                    finish(.failure(Failure(message: "Discord a refusé la connexion. Réessaie.", code: "DISCORD_ERROR")))
-                }
-                return
-            }
-            sawCallback = true
-            decisionHandler(.allow)
-            return
-        }
-        if isOurs(url) && sawCallback && !url.path.hasPrefix("/auth/") {
-            // Le serveur a ouvert la session et renvoie vers le dashboard : on garde la session, sans charger le site.
-            decisionHandler(.cancel)
-            var back = url.path.isEmpty ? "/" : url.path
-            if let query = url.query, !query.isEmpty {
-                back += "?" + query
-            }
-            keepSession(redirect: back, attempt: 0)
-            return
-        }
-        decisionHandler(.allow)
-    }
-
-    func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse, decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
-        if let http = navigationResponse.response as? HTTPURLResponse, let url = http.url,
-           isOurs(url), url.path.hasPrefix("/auth/"), http.statusCode >= 400 {
-            errorPage = true
-        }
-        decisionHandler(.allow)
-    }
-
-    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        guard errorPage, !finished else { return }
-        webView.evaluateJavaScript("document.body ? document.body.innerText : ''") { [weak self] value, _ in
-            var message = "La connexion avec Discord n'a pas abouti. Réessaie."
-            if let text = value as? String, let data = text.data(using: .utf8),
-               let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-               let error = object["error"] as? String, !error.isEmpty {
-                message = error
-            }
-            self?.finish(.failure(Failure(message: message, code: "LOGIN_FAILED")))
-        }
-    }
-
-    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-        failed(error)
-    }
-
-    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-        failed(error)
-    }
-
-    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        if !finished {
-            webView.load(URLRequest(url: start))
-        }
-    }
-
-    func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
-        // Liens « nouvelle fenêtre » des pages Discord (aide, conditions…) : ouverts dans Safari.
-        if navigationAction.targetFrame == nil, let url = navigationAction.request.url {
-            UIApplication.shared.open(url)
-        }
-        return nil
-    }
-
-    private func failed(_ error: Error) {
-        let nsError = error as NSError
-        // Navigation annulée par nous ou remplacée par une autre : ce n'est pas une erreur.
-        if finished || nsError.code == NSURLErrorCancelled || (nsError.domain == "WebKitErrorDomain" && nsError.code == 102) {
-            return
-        }
-        let message = nsError.domain == NSURLErrorDomain
-            ? "Pas de connexion internet. Vérifie ton réseau puis réessaie."
-            : "La page de connexion n'a pas pu s'ouvrir. Réessaie."
-        finish(.failure(Failure(message: message, code: "NETWORK")))
-    }
-
-    private func keepSession(redirect: String, attempt: Int) {
-        let store = webView.configuration.websiteDataStore.httpCookieStore
-        store.getAllCookies { [weak self] cookies in
-            guard let self = self, !self.finished else { return }
-            let mine = cookies.filter { $0.name == OpaleNativePlugin.sessionCookie && self.matches($0.domain) }
-            if let cookie = mine.max(by: { ($0.expiresDate ?? .distantPast) < ($1.expiresDate ?? .distantPast) }) {
-                OpaleNativePlugin.keepSession(cookie)
-                for old in mine {
-                    store.delete(old)
-                }
-                self.finish(.success(redirect))
-            } else if attempt < 12 {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
-                    self.keepSession(redirect: redirect, attempt: attempt + 1)
-                }
-            } else {
-                self.finish(.failure(Failure(message: "La connexion n'a pas pu être enregistrée. Réessaie.", code: "NO_SESSION")))
-            }
-        }
-    }
-
-    private func matches(_ domain: String) -> Bool {
-        let clean = (domain.hasPrefix(".") ? String(domain.dropFirst()) : domain).lowercased()
-        return host == clean || host.hasSuffix("." + clean)
-    }
-
-    private func finish(_ result: Result<String, Failure>) {
-        guard !finished else { return }
-        finished = true
-        progressWatch?.invalidate()
-        progressWatch = nil
-        webView.stopLoading()
-        webView.navigationDelegate = nil
-        webView.uiDelegate = nil
-        let completion = self.completion
-        if let nav = navigation, nav.presentingViewController != nil, !nav.isBeingDismissed {
-            nav.dismiss(animated: true) { completion(result) }
-        } else {
-            completion(result)
-        }
-        navigation = nil
-    }
 }
 
 // MARK: - Boîtes de dialogue en français
@@ -492,5 +316,12 @@ final class OpaleDialogs: NSObject, WKUIDelegate {
         alert.addAction(ok)
         alert.preferredAction = ok
         top.present(alert, animated: true)
+    }
+}
+
+extension Data {
+    /// Base64 pour les adresses (RFC 4648 §5), sans « = » à la fin.
+    var base64URL: String {
+        return base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
     }
 }
