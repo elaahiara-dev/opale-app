@@ -15,8 +15,13 @@ permissions:
   contents: read
 jobs:
   ios:
-    name: Projet iOS (compilation Swift et simulateur)
-    runs-on: macos-15
+    name: Projet iOS sur ${{ matrix.mac }} (compilation Swift et simulateur)
+    # Deux sortes de Mac en même temps : il suffit qu'une seule soit disponible chez GitHub.
+    strategy:
+      fail-fast: false
+      matrix:
+        mac: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.mac }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -55,12 +60,12 @@ jobs:
           for f in shots-ios/*.png; do
             n=$(basename "$f" .png)
             sips -s format jpeg -s formatOptions 40 -Z 600 "$f" --out "/tmp/$n.jpg" >/dev/null
-            echo "::notice title=apercu $n::$(base64 -i "/tmp/$n.jpg" | tr -d '\n')"
+            echo "::notice title=apercu ${{ matrix.mac }} $n::$(base64 -i "/tmp/$n.jpg" | tr -d '\n')"
           done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: apercus-simulateur-ios
+          name: apercus-simulateur-ios-${{ matrix.mac }}
           path: |
             shots-ios/
             xcodebuild.log
