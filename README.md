@@ -39,15 +39,13 @@ que celle qu'elle embarque.
 
 ## Vérifications automatiques (GitHub)
 
-À chaque pull request :
-
-1. **Appli embarquée** : `www/` est construit comme sur Codemagic, puis un faux iPhone et un faux iPad (moteurs Safari
-   WebKit et Chromium) parcourent l'appli avec un faux serveur Opale : écran d'accueil, aperçu, Modules et recherche,
-   Réglages, connexion, serveur gardé, Modération (avertissement), Tickets (enregistrement, export), liens, hors
-   connexion, déconnexion. Aperçus d'écrans dans l'artefact `apercus-appli`.
-2. **Projet iOS** (sur Mac) : le projet Xcode est créé comme sur Codemagic, le code Swift est compilé, puis l'appli
-   est lancée dans le simulateur iPhone et iPad avec le **vrai** serveur opale-bot.com. Aperçus dans l'artefact
-   `apercus-simulateur-ios`.
+- **À chaque pull request** : `www/` est construit comme sur Codemagic, puis un faux iPhone et un faux iPad (moteurs
+  Safari WebKit et Chromium) parcourent l'appli avec un faux serveur Opale : écran d'accueil, aperçu, Modules et
+  recherche, Réglages, connexion, serveur gardé, Modération (avertissement), Tickets (enregistrement, export), liens,
+  hors connexion, session expirée, déconnexion. Aperçus d'écrans dans l'artefact `apercus-appli`.
+- **Projet iOS, à la demande** (onglet Actions › « Opale (appli iOS) — projet Xcode et simulateur » › Run workflow) :
+  le projet Xcode est créé comme sur Codemagic, le code Swift est compilé, puis l'appli est lancée dans le simulateur
+  iPhone et iPad avec le **vrai** serveur opale-bot.com. Utile avant un build Codemagic quand le code natif a changé.
 
 En local : `npm install`, `bash scripts/build-web.sh`, puis `node tests/app-qa.mjs`.
 

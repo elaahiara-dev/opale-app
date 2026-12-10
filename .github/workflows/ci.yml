@@ -4,12 +4,6 @@ on:
     branches: [main, 'ci-apercus/**']
   pull_request:
     branches: [main]
-  workflow_dispatch:
-    inputs:
-      apercus:
-        description: "Aperçus du simulateur aussi en texte dans les annotations (texte / non)"
-        required: false
-        default: "non"
 permissions:
   contents: read
 jobs:
@@ -46,57 +40,4 @@ jobs:
         with:
           name: apercus-appli
           path: shots/
-          if-no-files-found: ignore
-
-  ios:
-    name: Projet iOS (compilation Swift et simulateur)
-    # Mac Intel : les Mac Apple Silicon de GitHub sont souvent saturés (tâche jamais démarrée).
-    runs-on: macos-15-intel
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - name: Installer les dépendances
-        run: npm install --no-audit --no-fund
-      - name: Construire www/
-        run: REQUIRE_CAPACITOR=1 BUILD_NUMBER=${{ github.run_number }} bash scripts/build-web.sh
-      - name: Créer le projet iOS (comme Codemagic)
-        run: |
-          xcodebuild -version
-          npx cap add ios
-          bash scripts/ios-scene.sh
-          bash scripts/ios-settings.sh
-          npx cap sync ios
-          node -e 'const l=require("./ios/App/App/capacitor.config.json").packageClassList||[];console.log(l.join(", "));if(!l.includes("OpaleNativePlugin")||l.length<6)process.exit(1)'
-      - name: Compiler pour le simulateur (code Swift compris)
-        run: |
-          set -o pipefail
-          cd ios/App
-          if ! xcodebuild -workspace App.xcworkspace -scheme App -configuration Debug -sdk iphonesimulator \
-               -destination 'generic/platform=iOS Simulator' -derivedDataPath ../../build CODE_SIGNING_ALLOWED=NO build > ../../xcodebuild.log 2>&1; then
-            grep -E "error:|warning: .*OpaleNative" ../../xcodebuild.log | sort -u | head -n 40
-            tail -n 60 ../../xcodebuild.log
-            exit 1
-          fi
-          grep -E "warning: .*OpaleNativePlugin.swift" ../../xcodebuild.log | sort -u | head -n 20 || true
-          echo "Compilation réussie."
-      - name: Lancer l'appli dans le simulateur (iPhone et iPad)
-        run: bash tests/ios-simulator.sh
-      - name: Aperçus en texte (sur demande, pour Claude)
-        if: always() && (startsWith(github.ref, 'refs/heads/ci-apercus/') || (github.event_name == 'workflow_dispatch' && inputs.apercus == 'texte'))
-        run: |
-          for f in shots-ios/*.png; do
-            n=$(basename "$f" .png)
-            sips -s format jpeg -s formatOptions 40 -Z 600 "$f" --out "/tmp/$n.jpg" >/dev/null
-            echo "::notice title=apercu $n::$(base64 -i "/tmp/$n.jpg" | tr -d '\n')"
-          done
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: apercus-simulateur-ios
-          path: |
-            shots-ios/
-            xcodebuild.log
           if-no-files-found: ignore
