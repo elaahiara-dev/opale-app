@@ -19,7 +19,7 @@ LE PROJET
 - L'appli (dépôt opale-app) embarque une copie IDENTIQUE du dashboard du site (dossier dashboard/, mise à jour avec
   scripts/sync-dashboard.sh) et ajoute ce qui est propre à l'appli dans src/app/ (bridge.js : réseau, connexion,
   liens, partage ; shell.js : onglets, Modules, Réglages, écran d'accueil ; app.css). Plugin Swift local
-  plugins/opale-native (requêtes vers opale-bot.com avec le cookie de session, fenêtre de connexion Discord,
+  plugins/opale-native (requêtes vers opale-bot.com avec le cookie de session, connexion Discord dans la fenêtre sécurisée d'iOS avec la route /auth/app du serveur,
   boîtes de dialogue en français). Capacitor 7, bundle ID com.elaahiara.opale.
 - Règle d'or : l'appli ne modifie jamais le dashboard du site. Tout changement d'apparence ou de comportement propre
   à l'appli va dans src/app/ ; un changement du dashboard se fait dans opale-bot, puis on recopie.
