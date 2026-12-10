@@ -16,8 +16,10 @@ Sur [developer.apple.com/account](https://developer.apple.com/account), rubrique
 ## 2. App Store Connect : la fiche de l'appli (une seule fois)
 
 1. [appstoreconnect.apple.com](https://appstoreconnect.apple.com) › **Apps** › **+** › **Nouvelle app**.
-2. Plateforme **iOS**, nom **Opale** (si le nom est déjà pris : « Opale – Bot Discord »), langue principale
-   **Français**, identifiant de lot `com.elaahiara.opale`, SKU `opale-ios`, accès complet › **Créer**.
+2. Plateforme **iOS**, nom **Opale**, langue principale **Français**, identifiant de lot `com.elaahiara.opale`,
+   SKU `opale-ios`, accès complet › **Créer**. Si « Opale » est déjà pris, éviter le mot « Discord » dans le nom
+   (marque de Discord : Apple peut refuser l'appli, règle 5.2.1) ; par exemple « Opale – Bot & Dashboard ».
+   Le nom sous l'icône reste « Opale » dans tous les cas.
 
 ## 3. Codemagic : compiler et envoyer
 
