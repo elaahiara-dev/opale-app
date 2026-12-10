@@ -1,0 +1,14 @@
+# Journal des versions
+
+## 1.0.0 — première version (décembre 2026)
+
+- Le dashboard d'opale-bot.com (Opale 1.3.1) complet dans l'appli : tous les modules, la modération, les tickets,
+  l'équipe, les publications, les sauvegardes.
+- Barre d'onglets : Accueil, Modération, Tickets, Modules (recherche dans tous les modules), Réglages.
+- Connexion avec Discord dans une fenêtre de l'appli ; session gardée sur l'appareil, renouvelée par le serveur.
+- Dernier serveur ouvert rouvert au lancement.
+- Exports (réglages, sauvegardes, réponses de formulaires) avec la feuille de partage d'iOS ; liens copiés avec
+  l'adresse du site.
+- Liens du site et de Discord ouverts dans Safari sans quitter l'appli.
+- Boîtes de confirmation en français, vibrations réglables, écran d'accueil pour se connecter ou découvrir sans compte.
+- Réglages : compte, serveur, état d'Opale, versions, signalement de bug, contact, confidentialité, conditions.
