@@ -1,0 +1,14 @@
+{
+  "appId": "com.elaahiara.opale",
+  "appName": "Opale",
+  "webDir": "www",
+  "backgroundColor": "#e9efe4",
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#e9efe4",
+    "scrollEnabled": true
+  },
+  "plugins": {
+    "CapacitorHttp": { "enabled": false }
+  }
+}

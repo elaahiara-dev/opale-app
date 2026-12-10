@@ -1,0 +1,24 @@
+{
+  "name": "opale-app",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Opale — l'appli iPhone et iPad du bot Discord Opale : le dashboard d'opale-bot.com, avec connexion Discord, onglets et partage natifs. Construite avec Capacitor.",
+  "scripts": {
+    "build": "bash scripts/build-web.sh",
+    "sync-dashboard": "bash scripts/sync-dashboard.sh",
+    "test": "node tests/app-qa.mjs"
+  },
+  "dependencies": {
+    "@capacitor/browser": "^7.0.0",
+    "@capacitor/clipboard": "^7.0.0",
+    "@capacitor/core": "^7.0.0",
+    "@capacitor/filesystem": "^7.0.0",
+    "@capacitor/haptics": "^7.0.0",
+    "@capacitor/ios": "^7.0.0",
+    "@capacitor/share": "^7.0.0",
+    "opale-native": "file:plugins/opale-native"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^7.0.0"
+  }
+}

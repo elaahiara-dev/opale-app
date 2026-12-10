@@ -1,0 +1,15 @@
+{
+  "name": "opale-native",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Plugin Capacitor 7 local de l'appli Opale : requêtes vers opale-bot.com avec le réseau d'iOS, connexion avec Discord dans l'appli, boîtes de dialogue en français (API OpaleNative : request, signIn, signOut, hasSession).",
+  "license": "MIT",
+  "main": "index.js",
+  "files": ["index.js", "ios/", "OpaleNative.podspec"],
+  "peerDependencies": {
+    "@capacitor/core": "^7.0.0"
+  },
+  "capacitor": {
+    "ios": { "src": "ios" }
+  }
+}

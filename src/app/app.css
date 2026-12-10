@@ -1,0 +1,186 @@
+/* Opale (appli iOS) — Habillage de l'appli : zones de l'écran (encoche, barre d'accueil), barre d'onglets,
+   feuilles Modules et Réglages, écran d'accueil. Les couleurs et polices sont celles du dashboard (style.css). */
+
+html.app {
+  --sat: env(safe-area-inset-top, 0px);
+  --sab: env(safe-area-inset-bottom, 0px);
+  --oa-tabs-h: 64px;
+  --oa-tabs-gap: max(10px, calc(var(--sab) - 12px));
+  --oa-bottom: calc(var(--oa-tabs-h) + var(--oa-tabs-gap) + 16px);
+  scroll-padding-top: calc(84px + var(--sat));
+}
+html.app a, html.app button { -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent }
+html.oa-locked, html.oa-locked body { overflow: hidden }
+
+/* Bandeau sous l'heure et la batterie : le contenu qui défile passe dessous sans gêner la lecture. */
+.oa-statusbar {
+  position: fixed; left: 0; right: 0; top: 0; height: var(--sat); z-index: 58; pointer-events: none;
+  background: linear-gradient(to bottom, rgba(236, 241, 232, .94), rgba(236, 241, 232, .78));
+  -webkit-backdrop-filter: blur(14px) saturate(1.3); backdrop-filter: blur(14px) saturate(1.3);
+}
+
+/* En-tête, menu latéral et contenu du dashboard décalés selon l'écran de l'appareil. */
+html.app .top { margin-top: calc(12px + var(--sat)); top: calc(12px + var(--sat)) }
+html.app .sidebar { top: calc(12px + var(--sat)); bottom: calc(12px + var(--sab)) }
+html.app .workspace { padding-bottom: var(--oa-bottom) }
+html.app .foot, html.app .install { display: none !important }
+html.app #toast { bottom: calc(var(--oa-tabs-h) + var(--oa-tabs-gap) + 12px) }
+@media (max-width: 1024px) {
+  html.app .top { margin-top: calc(10px + var(--sat)); top: calc(10px + var(--sat)) }
+  html.app .sidebar { top: calc(10px + var(--sat)); bottom: var(--oa-bottom) }
+}
+@media (max-width: 760px) {
+  html.app .top { margin-top: calc(6px + var(--sat)); top: calc(6px + var(--sat)) }
+  html.app main { padding-bottom: 20px }
+}
+
+/* ---------- Barre d'onglets ---------- */
+.oa-tabs {
+  position: fixed; z-index: 60; left: 10px; right: 10px; bottom: var(--oa-tabs-gap); height: var(--oa-tabs-h);
+  max-width: 520px; margin: 0 auto; padding: 6px; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px;
+  border-radius: 26px; border: 1px solid rgba(255, 255, 255, .95); background: var(--glass);
+  -webkit-backdrop-filter: blur(22px) saturate(1.5); backdrop-filter: blur(22px) saturate(1.5);
+  box-shadow: 0 2px 6px rgba(36, 51, 47, .06), 0 16px 40px rgba(60, 82, 68, .2);
+  -webkit-user-select: none; user-select: none; transition: transform .25s ease, opacity .2s ease;
+}
+@media (min-width: 1025px) { .oa-tabs { left: calc(var(--side) + 24px); right: 12px } }
+html.oa-kbd .oa-tabs { transform: translateY(calc(100% + 40px)); opacity: 0; pointer-events: none }
+.oa-tabs .oa-tab {
+  all: unset; box-sizing: border-box; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  border-radius: 20px; color: var(--muted); font: 600 10.5px/1.15 var(--display); letter-spacing: .01em; text-align: center;
+  cursor: pointer; transition: background-color .2s ease, color .2s ease, transform .12s ease;
+}
+.oa-tabs .oa-tab span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.oa-tabs .oa-tab svg { width: 23px; height: 23px; stroke-width: 1.85 }
+.oa-tabs .oa-tab:hover { background: transparent; color: var(--ink-2) }
+.oa-tabs .oa-tab[aria-current="page"] { background: var(--accent-050); color: var(--accent-600) }
+.oa-tabs .oa-tab[aria-current="page"] svg { stroke-width: 2.1 }
+.oa-tabs .oa-tab:active { transform: scale(.93) }
+.oa-tabs .oa-tab:focus-visible { outline: 3px solid var(--focus); outline-offset: -2px }
+
+/* ---------- Feuilles Modules et Réglages ---------- */
+.oa-sheet {
+  position: fixed; inset: 0; z-index: 55; background: rgba(31, 45, 41, .22);
+  -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); animation: oa-fade .18s ease-out;
+}
+.oa-sheet[hidden], .oa-welcome[hidden] { display: none }
+.oa-sheet__panel {
+  position: absolute; left: 8px; right: 8px; top: calc(8px + var(--sat)); bottom: calc(var(--oa-tabs-h) + var(--oa-tabs-gap) + 10px);
+  max-width: 680px; margin: 0 auto; display: flex; flex-direction: column; outline: none; overflow: hidden;
+  background: rgba(252, 251, 246, .97); border: 1px solid rgba(255, 255, 255, .95); border-radius: 26px; box-shadow: var(--shadow-lg);
+  animation: oa-rise .28s cubic-bezier(.2, .8, .25, 1);
+}
+.oa-sheet__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 20px 20px 10px }
+.oa-sheet__head .eyebrow { margin: 0 0 6px }
+.oa-sheet__head h2 { margin: 0; font: 700 27px/1.15 var(--display); letter-spacing: -.02em }
+.oa-sheet__head .sub { margin: 6px 0 0; font-size: 14px }
+.oa-sheet .oa-close {
+  all: unset; flex: none; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 50%; cursor: pointer;
+  background: var(--accent-050); color: var(--accent-600); font: 500 22px/1 var(--display);
+}
+.oa-sheet__body { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding: 6px 16px 26px }
+
+.oa-search {
+  display: flex; align-items: center; gap: 9px; margin: 0 0 16px; padding: 0 14px; height: 48px; cursor: text;
+  border-radius: 15px; background: #fff; border: 1px solid var(--line-strong); box-shadow: var(--shadow-xs);
+}
+.oa-search:focus-within { border-color: var(--focus); box-shadow: 0 0 0 3px rgba(143, 176, 155, .25) }
+.oa-search svg { width: 19px; height: 19px; flex: none; color: var(--faint); stroke-width: 2 }
+/* L'identifiant passe devant le style des champs du dashboard. */
+#oaModSearch {
+  -webkit-appearance: none; appearance: none; flex: 1; width: auto; min-width: 0; height: 100%; min-height: 0; margin: 0; padding: 0;
+  border: 0; border-radius: 0; background: transparent; box-shadow: none; outline: none; font: 500 16px var(--sans); color: var(--ink);
+}
+#oaModSearch::placeholder { color: var(--faint) }
+#oaModSearch::-webkit-search-cancel-button { -webkit-appearance: none }
+
+.oa-group { background: #fff; border: 1px solid var(--line); border-radius: 18px; overflow: hidden; margin: 0 0 18px; box-shadow: var(--shadow-xs) }
+.oa-group .oa-row {
+  all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 10px 14px;
+  border-bottom: 1px solid var(--line); color: var(--ink); cursor: pointer; transition: background-color .15s ease;
+}
+.oa-group .oa-row:last-child { border-bottom: 0 }
+.oa-group .oa-row:active { background: var(--accent-050) }
+.oa-group .oa-row--static { cursor: default }
+.oa-group .oa-row--static:active { background: transparent }
+.oa-row__icon {
+  flex: none; width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center; color: #fff;
+  background: linear-gradient(135deg, #4c7c66, #3f6b57); box-shadow: 0 4px 10px rgba(54, 90, 75, .2);
+}
+.oa-row__icon--soft { background: var(--accent-050); color: var(--accent-600); box-shadow: none }
+.oa-row__icon svg { width: 19px; height: 19px; stroke-width: 2 }
+.oa-row__main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px }
+.oa-row__main strong { font: 600 15px/1.3 var(--display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.oa-row__main small { font-size: 12.5px; line-height: 1.35; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.oa-chev { flex: none; color: var(--faint); display: grid }
+.oa-chev svg { width: 18px; height: 18px; stroke-width: 2.2 }
+.oa-label { font: 700 11px var(--display); text-transform: uppercase; letter-spacing: 1.4px; color: var(--muted); margin: 4px 6px 8px }
+.oa-empty { text-align: center; color: var(--muted); padding: 28px 12px; font-size: 14.5px }
+
+.oa-account { display: flex; align-items: center; gap: 14px; padding: 16px 14px; border-bottom: 1px solid var(--line) }
+.oa-group .oa-account:last-child { border-bottom: 0 }
+.oa-avatar {
+  flex: none; width: 52px; height: 52px; border-radius: 50%; object-fit: cover; display: grid; place-items: center;
+  background: var(--accent-100); color: var(--accent-600); font: 700 21px var(--display); box-shadow: 0 0 0 3px #fff, 0 0 0 4px var(--line);
+}
+.oa-avatar--opale { border-radius: 15px; box-shadow: 0 6px 14px rgba(60, 90, 70, .2) }
+.oa-account .oa-row__main strong { font-size: 17px }
+.oa-account .oa-row__main small { white-space: normal }
+
+.oa-field { margin: 0; padding: 12px 14px 14px; border-bottom: 1px solid var(--line) }
+.oa-field > span { display: block; margin-bottom: 7px; font: 600 12.5px var(--display); color: var(--muted) }
+.oa-group .oa-switch { cursor: pointer }
+.oa-switch input {
+  -webkit-appearance: none; appearance: none; flex: none; position: relative; width: 51px; height: 31px; margin: 0; border-radius: 99px;
+  background: #d5ddd2; cursor: pointer; transition: background-color .2s ease;
+}
+.oa-switch input::after {
+  content: ""; position: absolute; top: 2px; left: 2px; width: 27px; height: 27px; border-radius: 50%; background: #fff;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, .18); transition: transform .2s ease;
+}
+.oa-switch input:checked { background: var(--accent) }
+.oa-switch input:checked::after { transform: translateX(20px) }
+
+.oa-status { display: inline-flex; align-items: center; gap: 7px; font: 600 13px var(--display); color: var(--muted); white-space: nowrap }
+.oa-dot { width: 9px; height: 9px; border-radius: 50%; background: #c9d2c6 }
+.oa-dot--on { background: var(--ok); box-shadow: 0 0 0 3px rgba(31, 122, 82, .15) }
+.oa-dot--off { background: #c0563f; box-shadow: 0 0 0 3px rgba(192, 86, 63, .15) }
+.oa-note { margin: -6px 4px 16px; padding: 12px 14px; border-radius: 14px; background: var(--accent-050); color: var(--accent-600); font-size: 13.5px; line-height: 1.45 }
+.oa-version { margin: 0 6px 4px; text-align: center; font: 500 12px var(--display); color: var(--faint) }
+
+button.oa-wide { width: 100%; min-height: 52px; font-size: 16px; border-radius: 16px }
+.oa-gap { margin: 0 0 18px }
+button.oa-ghost, button.oa-ghost:hover { margin-top: 8px; background: transparent; border-color: transparent; box-shadow: none; color: var(--accent-600) }
+
+/* ---------- Écran d'accueil (non connecté) ---------- */
+.oa-welcome {
+  position: fixed; inset: 0; z-index: 70; overflow-y: auto; display: grid; place-items: center;
+  padding: calc(24px + var(--sat)) 22px calc(24px + var(--sab));
+  background: radial-gradient(circle at 15% 10%, rgba(220, 232, 219, .95), transparent 45%),
+              radial-gradient(circle at 90% 85%, rgba(236, 229, 243, .9), transparent 50%),
+              linear-gradient(160deg, #e6eee1, #f5f2ea 60%, #eee9f4);
+}
+.oa-welcome__card { width: 100%; max-width: 430px; text-align: center; animation: oa-rise .45s cubic-bezier(.2, .8, .25, 1) }
+.oa-welcome__mascot {
+  width: 118px; height: 118px; border-radius: 30px; margin: 0 auto 18px; display: block; object-fit: cover;
+  border: 3px solid rgba(255, 255, 255, .9); box-shadow: 0 18px 38px rgba(54, 90, 75, .28); animation: oa-float 5s ease-in-out infinite;
+}
+.oa-welcome .eyebrow { margin: 0 0 6px }
+.oa-welcome h1 { margin: 0 0 10px; font: 800 54px/1 var(--display); letter-spacing: -.045em; color: var(--ink) }
+.oa-welcome .sub { margin: 0 auto 22px; max-width: 360px; font-size: 16px; line-height: 1.5 }
+.oa-points { list-style: none; margin: 0 0 24px; padding: 0; display: grid; gap: 10px; text-align: left }
+.oa-points li {
+  display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 16px; color: var(--ink-2);
+  background: rgba(255, 255, 255, .78); border: 1px solid rgba(255, 255, 255, .95); box-shadow: var(--shadow-xs); font: 600 14.5px/1.35 var(--display);
+}
+.oa-points span { flex: none; width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; color: #fff; background: linear-gradient(135deg, #4c7c66, #3f6b57) }
+.oa-points svg { width: 18px; height: 18px; stroke-width: 2 }
+.oa-fine { margin: 16px auto 0; max-width: 340px; font-size: 12.5px; line-height: 1.5; color: var(--muted) }
+.oa-fine a { color: var(--accent-600); text-decoration: underline; text-underline-offset: 2px }
+
+@keyframes oa-fade { from { opacity: 0 } }
+@keyframes oa-rise { from { opacity: 0; transform: translateY(18px) } }
+@keyframes oa-float { 50% { transform: translateY(-6px) } }
+@media (prefers-reduced-motion: reduce) {
+  .oa-sheet, .oa-sheet__panel, .oa-welcome__card, .oa-welcome__mascot, .oa-tabs { animation: none !important; transition: none !important }
+}

@@ -1,0 +1,43 @@
+name: Opale (appli iOS) — vérification
+on:
+  push:
+    branches: [main, 'ci-apercus/**']
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  app:
+    name: Appli embarquée (www), iPhone et iPad simulés
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Syntaxe JavaScript
+        run: for f in src/app/*.js dashboard/*.js tests/*.mjs plugins/opale-native/index.js; do node --check "$f" || exit 1; done
+      - name: Installer les dépendances
+        run: |
+          npm install --no-audit --no-fund
+          test -f node_modules/opale-native/ios/Plugin/OpaleNativePlugin.swift
+      - name: Construire www/ comme Codemagic
+        run: REQUIRE_CAPACITOR=1 BUILD_NUMBER=${{ github.run_number }} bash scripts/build-web.sh
+      - name: Vérifier les fichiers utilisés par Codemagic
+        run: |
+          for f in assets/icon.png assets/splash.png capacitor.config.json codemagic.yaml scripts/ios-scene.sh scripts/ios-settings.sh scripts/ios-privacy.sh dashboard/VERSION.json; do test -s "$f" || { echo "Manquant : $f"; exit 1; }; done
+          file assets/icon.png | grep -q "1024 x 1024, 8-bit/color RGB," || { echo "L'icône doit faire 1024 × 1024, sans transparence."; exit 1; }
+          file assets/splash.png | grep -q "2732 x 2732" || { echo "L'écran de lancement doit faire 2732 × 2732."; exit 1; }
+          test "$(node -p "require('./capacitor.config.json').webDir")" = "www"
+          grep -q "registerPlugin" www/capacitor.js || { echo "capacitor.js n'est pas celui de Capacitor."; exit 1; }
+      - run: npm install --no-save --package-lock=false playwright@1.56.1
+      - run: npx playwright install --with-deps chromium webkit
+      - name: Interface (iPhone et iPad, moteurs Safari WebKit et Chromium)
+        run: node tests/app-qa.mjs www
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: apercus-appli
+          path: shots/
+          if-no-files-found: ignore
