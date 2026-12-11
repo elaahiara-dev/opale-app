@@ -2,6 +2,7 @@ import AuthenticationServices
 import Capacitor
 import CryptoKit
 import Foundation
+import Security
 import UIKit
 import WebKit
 
@@ -13,6 +14,9 @@ import WebKit
 ///   Le serveur renvoie un code à usage unique (opale://connexion?code=…), échangé contre le cookie « opale » avec le
 ///   secret de l'appli (PKCE, POST /auth/app).
 /// - signOut, hasSession : effacer ou vérifier la session enregistrée sur l'appareil.
+/// La session est aussi gardée dans le trousseau d'iOS (SessionVault) : iOS n'écrit pas toujours les cookies sur le disque
+/// avant que l'appli soit fermée ou mise en veille, ce qui déconnectait à la réouverture. Au lancement, le cookie est remis
+/// depuis le trousseau s'il manque.
 /// Les boîtes de dialogue du dashboard (alert, confirm, prompt) s'affichent en français.
 @objc(OpaleNativePlugin)
 public class OpaleNativePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticationPresentationContextProviding {
@@ -43,6 +47,7 @@ public class OpaleNativePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthentication
 
     override public func load() {
         HTTPCookieStorage.shared.cookieAcceptPolicy = .always
+        SessionVault.restore()
         DispatchQueue.main.async { [weak self] in
             guard let self = self, let webView = self.bridge?.webView else { return }
             let proxy = OpaleDialogs(original: webView.uiDelegate) { [weak self] in self?.bridge?.viewController }
@@ -81,6 +86,7 @@ public class OpaleNativePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthentication
                 call.reject("Réponse invalide.", "NETWORK")
                 return
             }
+            SessionVault.sync()
             var headers: [String: String] = [:]
             for (key, value) in http.allHeaderFields {
                 let name = (key as? String) ?? String(describing: key)
@@ -169,6 +175,7 @@ public class OpaleNativePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthentication
                 call.reject("Pas de connexion internet. Vérifie ton réseau puis réessaie.", "NETWORK")
                 return
             }
+            SessionVault.sync()
             let object = data.flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any]
             guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
                 call.reject((object?["error"] as? String) ?? "La connexion n'a pas pu être enregistrée. Réessaie.", "LOGIN_FAILED")
@@ -188,6 +195,7 @@ public class OpaleNativePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthentication
     }
 
     @objc func signOut(_ call: CAPPluginCall) {
+        SessionVault.clear()
         let jar = HTTPCookieStorage.shared
         for cookie in jar.cookies ?? [] where cookie.name == OpaleNativePlugin.sessionCookie {
             jar.deleteCookie(cookie)
@@ -206,6 +214,7 @@ public class OpaleNativePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthentication
     }
 
     @objc func hasSession(_ call: CAPPluginCall) {
+        SessionVault.restore()
         let now = Date()
         let found = (HTTPCookieStorage.shared.cookies ?? []).contains { cookie in
             cookie.name == OpaleNativePlugin.sessionCookie && (cookie.expiresDate.map { $0 > now } ?? true)
@@ -214,6 +223,73 @@ public class OpaleNativePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthentication
     }
 
     static let accent = UIColor(red: 63 / 255, green: 107 / 255, blue: 87 / 255, alpha: 1)
+}
+
+// MARK: - Session gardée dans le trousseau
+
+/// Copie du cookie « opale » dans le trousseau d'iOS (seulement sur cet appareil, lisible après le premier déverrouillage).
+/// sync() suit chaque réponse du serveur : session posée ou renouvelée → copiée ; session retirée par le serveur → effacée.
+enum SessionVault {
+    private static let service = "com.elaahiara.opale.session"
+    private static let account = "opale"
+    private static let lock = NSLock()
+
+    private static func current() -> HTTPCookie? {
+        let now = Date()
+        return (HTTPCookieStorage.shared.cookies ?? []).first { c in
+            c.name == OpaleNativePlugin.sessionCookie && OpaleNativePlugin.servers.contains(c.domain.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: ".")))
+                && (c.expiresDate.map { $0 > now } ?? true)
+        }
+    }
+
+    private static var query: [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: account]
+    }
+
+    /// Enregistre la session actuelle, ou l'efface si le serveur l'a retirée.
+    static func sync() {
+        lock.lock(); defer { lock.unlock() }
+        guard let c = current(), let expires = c.expiresDate else { clearLocked(); return }
+        let saved: [String: Any] = ["name": c.name, "value": c.value, "domain": c.domain, "path": c.path,
+                                    "secure": c.isSecure, "expires": expires.timeIntervalSince1970]
+        guard let data = try? JSONSerialization.data(withJSONObject: saved) else { return }
+        if read() == data { return }
+        SecItemDelete(query as CFDictionary)
+        var add = query
+        add[kSecValueData as String] = data
+        add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        SecItemAdd(add as CFDictionary, nil)
+    }
+
+    /// Remet la session dans le stockage des cookies si iOS l'a perdue.
+    static func restore() {
+        lock.lock(); defer { lock.unlock() }
+        guard current() == nil, let data = read(),
+              let saved = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let name = saved["name"] as? String, let value = saved["value"] as? String,
+              let domain = saved["domain"] as? String, let path = saved["path"] as? String,
+              let expires = saved["expires"] as? Double else { return }
+        let date = Date(timeIntervalSince1970: expires)
+        guard date > Date() else { clearLocked(); return }
+        var props: [HTTPCookiePropertyKey: Any] = [.name: name, .value: value, .domain: domain, .path: path, .expires: date]
+        if saved["secure"] as? Bool == true { props[.secure] = "TRUE" }
+        if let cookie = HTTPCookie(properties: props) { HTTPCookieStorage.shared.setCookie(cookie) }
+    }
+
+    static func clear() {
+        lock.lock(); defer { lock.unlock() }
+        clearLocked()
+    }
+
+    private static func clearLocked() { SecItemDelete(query as CFDictionary) }
+
+    private static func read() -> Data? {
+        var q = query
+        q[kSecReturnData as String] = true
+        q[kSecMatchLimit as String] = kSecMatchLimitOne
+        var out: CFTypeRef?
+        return SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess ? out as? Data : nil
+    }
 }
 
 // MARK: - Boîtes de dialogue en français
