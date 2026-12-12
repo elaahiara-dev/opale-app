@@ -264,7 +264,8 @@ async function iphone(engineName) {
     // 10. Hors connexion au lancement : message clair, puis reprise dès le retour du réseau.
     fake.setOffline(true);
     await page.reload();
-    await page.waitForFunction(() => /Pas de connexion à Opale/.test(document.querySelector('#main').innerText));
+    // Message du pont (« Pas de connexion à Opale ») ou, depuis le dashboard du site de décembre 2026, son propre message.
+    await page.waitForFunction(() => /Pas de connexion à Opale|Connexion au serveur impossible/.test(document.querySelector('#main').innerText));
     fake.setOffline(false);
     await Promise.all([page.waitForNavigation(), page.evaluate(() => window.dispatchEvent(new Event('online')))]);
     await waitGuild(page, gid);
