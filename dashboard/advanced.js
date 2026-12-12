@@ -243,7 +243,7 @@ Object.assign(ADV,{
  ]},
  shop:{sections:[
   {id:'main',fields:[['enabled','Activer la boutique','toggle'],['channel','Salon du panneau (optionnel)','channel','','Pour publier la boutique avec son menu d’achat. Sans salon, les membres utilisent <code>/commande boutique</code> et <code>/commande acheter</code>.'],['title','Titre du panneau','text','Boutique'],['text','Texte d’introduction (optionnel)','textarea'],['color','Couleur','color','#aabfa8'],['logChannel','Salon du journal des achats (optionnel)','channel','','Opale y note chaque achat : pratique pour remettre un lot à la main.']]},
-  {id:'items',title:'Objets en vente',help:'Les prix sont dans la monnaie virtuelle du serveur (module Économie). Aucun achat réel.',list:{key:'items',max:25,add:'un objet',name:r=>(r.name||'Nouvel objet')+(r.price?' · '+r.price:''),fields:[['name','Nom de l’objet','text'],['emoji','Émoji (optionnel)','emoji'],['price','Prix (1 à 100 000)','number',100],['description','Description (optionnel)','text'],['role','Rôle donné à l’achat (optionnel)','role'],['stock','Stock (0 = illimité)','number',0],['limit','Maximum par membre (0 = illimité)','number',0]]}}
+  {id:'items',title:'Objets en vente',help:'Les prix sont dans la monnaie virtuelle du serveur (module Économie). Aucun achat réel.',list:{key:'items',max:500,add:'un objet',name:r=>(r.name||'Nouvel objet')+(r.price?' · '+r.price:''),fields:[['name','Nom de l’objet','text'],['emoji','Émoji (optionnel)','emoji'],['price','Prix (1 à 100 000)','number',100],['description','Description (optionnel)','text'],['role','Rôle donné à l’achat (optionnel)','role'],['stock','Stock (0 = illimité)','number',0],['limit','Maximum par membre (0 = illimité)','number',0]]}}
  ]}
 });
 const advHas=k=>Object.hasOwn(ADV,k);

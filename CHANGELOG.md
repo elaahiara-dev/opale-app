@@ -1,5 +1,18 @@
 # Journal des versions
 
+## Dashboard d'Opale mis à jour — boutique et inventaire personnalisables
+
+- Le dashboard embarqué passe à la version du site du 12 décembre 2026 (opale-bot c8aae5a) : nouvel éditeur de la
+  boutique en sections repliables (paramètres, apparence avec aperçu Discord en direct, raretés, collections, articles,
+  apparence de l'inventaire avec aperçu de la carte, bibliothèque d'images, import / export ZIP).
+- Images de la boutique choisies depuis la galerie, l'appareil photo ou Fichiers, recadrées sur l'appareil
+  (transparence conservée) ; export ZIP proposé avec la feuille de partage d'iOS.
+- Dashboard plus léger pour Discord (moins de requêtes : fin des messages « Discord est surchargé »).
+- Rien ne change dans l'habillage de l'appli (src/app/) : le pont gère déjà les images d'aperçu, les envois d'images
+  et les téléchargements.
+- Avant cette mise à jour, l'ancienne appli pouvait enregistrer la boutique avec l'ancien formulaire : le serveur
+  garde désormais les réglages de la nouvelle boutique dans ce cas (opale-bot c8aae5a).
+
 ## 1.0.0 — connexion Discord par la fenêtre sécurisée d'iOS
 
 - La connexion avec Discord s'ouvre maintenant dans la fenêtre de connexion sécurisée d'iOS (comme Safari) au lieu

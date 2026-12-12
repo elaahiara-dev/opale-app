@@ -86,7 +86,7 @@ function wireForms(){const root=$('#fbRoot');if(!root)return;fbPreview();wirePub
    else if('qDel' in t.dataset){if(qs.length<=1)return toast('Garde au moins une question.');qs.splice(j,1);}
    else return;fbMark();fbRedraw();return;}
   if(t.dataset.fbDecide){t.disabled=true;try{const r=await api('/api/guilds/'+state.gid+'/forms/responses/'+t.dataset.fbDecide,{method:'POST',body:JSON.stringify({decision:t.dataset.d})});toast((r.status==='accepted'?'Réponse acceptée.':'Réponse refusée.')+(r.notes?.length?' '+r.notes.join(' '):''));fbLoadResponses();}catch(err){toast(err.message);t.disabled=false;}return;}
-  if(t.id==='fbExport'){const form=fb.filterForm;try{const r=await fetch('/api/guilds/'+state.gid+'/forms/export/'+form);if(!r.ok)throw Error((await r.json()).error||'Export impossible.');const url=URL.createObjectURL(await r.blob());const a=document.createElement('a');a.href=url;a.download='opale-reponses-'+form+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),5000);}catch(err){toast(err.message);}}
+  if(t.id==='fbExport'){const form=fb.filterForm;try{const r=await fetch('/api/guilds/'+state.gid+'/forms/export/'+form);if(!r.ok)throw Error((await r.json().catch(()=>null))?.error||'Export impossible (erreur '+r.status+').');const url=URL.createObjectURL(await r.blob());const a=document.createElement('a');a.href=url;a.download='opale-reponses-'+form+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),5000);}catch(err){toast(err instanceof TypeError?'Connexion au serveur impossible.':err.message);}}
  };
  const onField=e=>{const el=e.target,d=fb.draft;if(!d)return;
   if(el.id==='fbEnabled'){d.enabled=el.checked;fbMark();return;}
